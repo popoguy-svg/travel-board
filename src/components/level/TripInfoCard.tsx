@@ -5,10 +5,10 @@ import { Field, Modal, ProgressBar, WinCard } from '../ui';
 import { tripProgress } from '../../store/reducer';
 
 export default function TripInfoCard() {
-  const { state, dispatch } = useStore();
+  const { state, dispatch, canEdit } = useStore();
   const { trip } = state;
   const [editing, setEditing] = useState(false);
-  const p = tripProgress(state);
+  const p = tripProgress(state.levels, state.done);
 
   return (
     <>
@@ -16,7 +16,7 @@ export default function TripInfoCard() {
         title="MISSION"
         sub="旅程總覽"
         color="blue"
-        right={<button className="btn sm" onClick={() => setEditing(true)}>✎ 編輯</button>}
+        right={canEdit ? <button className="btn sm" onClick={() => setEditing(true)}>✎ 編輯</button> : undefined}
       >
         <h2 className="dot" style={{ margin: '0 0 2px', fontSize: 22 }}>{trip.title}</h2>
         <div style={{ fontSize: 13, marginBottom: 10 }}>📅 {trip.dateRange}</div>

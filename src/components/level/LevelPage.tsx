@@ -8,12 +8,13 @@ export default function LevelPage() {
   const { state } = useStore();
   const [active, setActive] = useState(state.levels[0]?.id);
   const level = state.levels.find((l) => l.id === active) ?? state.levels[0];
+  if (!level) return null;
   return (
     <>
       <TripInfoCard />
       <div className="lv-tabs">
         {state.levels.map((l) => {
-          const p = levelProgress(l);
+          const p = levelProgress(l, state.done);
           return (
             <button
               key={l.id}

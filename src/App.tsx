@@ -1,9 +1,15 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import ScrollTopButton from './components/ScrollTopButton';
-import { exportJson, useStore } from './store/store';
+import { firebaseConfigured } from './firebase';
+import { useAuth } from './auth/AuthProvider';
+import { StoreProvider, exportJson, useStore } from './store/store';
 import { isValidState } from './store/reducer';
+import ScrollTopButton from './components/ScrollTopButton';
 import LevelPage from './components/level/LevelPage';
 import WishPage from './components/wish/WishPage';
+import LoginScreen, { FirebaseSetupScreen } from './components/LoginScreen';
+import { SetEditCodeDialog, UnlockEditDialog } from './components/EditCodeDialog';
+import HistoryDialog from './components/HistoryDialog';
+import { WinCard } from './components/ui';
 
 type Tab = 'level' | 'wish';
 
@@ -14,18 +20,34 @@ const TABS: { id: Tab | 'coin' | 'ready'; en: string; zh: string; icon: string; 
   { id: 'ready', en: 'READY', zh: '準備', icon: '✔', color: 'var(--purple)', soon: true },
 ];
 
-export default function App() {
-  const { state, dispatch } = useStore();
+function MainShell() {
+  const { user, logout } = useAuth();
+  const {
+    state,
+    loading,
+    tripMissing,
+    isOwner,
+    canEdit,
+    hasEditCode,
+    syncStatus,
+    history,
+    error,
+    importData,
+    resetTrip,
+  } = useStore();
+
   const [tab, setTab] = useState<Tab>('level');
   const [menu, setMenu] = useState(false);
+  const [unlockDlg, setUnlockDlg] = useState(false);
+  const [setCodeDlg, setSetCodeDlg] = useState(false);
+  const [historyDlg, setHistoryDlg] = useState(false);
+
   const file = useRef<HTMLInputElement>(null);
   const scrollPos = useRef<Record<Tab, number>>({ level: 0, wish: 0 });
-  const prevTab = useRef<Tab>('level');
 
   const switchTab = (next: Tab) => {
     if (next === tab) return;
     scrollPos.current[tab] = window.scrollY;
-    prevTab.current = tab;
     setTab(next);
   };
 
@@ -38,13 +60,60 @@ export default function App() {
     try {
       const data = JSON.parse(await f.text());
       if (!isValidState(data)) throw new Error('bad');
-      if (confirm('匯入會覆蓋目前資料，確定？')) dispatch({ type: 'import', state: data });
+      if (confirm('匯入會覆蓋雲端共用行程與你的個人願望，確定？')) {
+        await importData(data);
+      }
     } catch {
-      alert('JSON 格式不正確');
+      alert('JSON 格式不正確或寫入失敗');
     }
     if (file.current) file.current.value = '';
     setMenu(false);
   };
+
+  if (loading) {
+    return (
+      <div className="shell login-shell">
+        <WinCard title="LOADING..." color="blue">
+          <p className="dot" style={{ textAlign: 'center', margin: '18px 0' }}>讀取雲端行程資料中…</p>
+        </WinCard>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="shell login-shell">
+        <WinCard title="ERROR" color="pink">
+          <p style={{ fontSize: 14 }}>讀取雲端資料發生錯誤：{error}</p>
+          <div className="row">
+            <button className="btn" onClick={() => location.reload()}>重新整理</button>
+            <button className="btn danger" onClick={logout}>登出</button>
+          </div>
+        </WinCard>
+      </div>
+    );
+  }
+
+  if (tripMissing) {
+    return (
+      <div className="shell login-shell">
+        <WinCard title="STANDBY" sub="尚未初始化" color="blue">
+          <h3 className="dot" style={{ marginTop: 0 }}>主辦人尚未建立行程資料</h3>
+          <p style={{ fontSize: 14, lineHeight: 1.6 }}>
+            請先請主辦人（popoguy 或 piinpyng）登入一次完成初始化，之後你就能即時看到共用行程。
+          </p>
+          <div className="row">
+            <button className="btn sky" onClick={() => location.reload()}>重新檢查</button>
+            <button className="btn" onClick={logout}>登出（{user?.email}）</button>
+          </div>
+        </WinCard>
+      </div>
+    );
+  }
+
+  const roleBadge = isOwner ? '👑 主辦人' : canEdit ? '✎ 可編輯' : '🔒 唯讀';
+  const syncBadge =
+    syncStatus === 'offline' ? '☁ 離線快取' : syncStatus === 'syncing' ? '↻ 同步中' : '● 已同步';
 
   return (
     <div className="shell">
@@ -58,18 +127,69 @@ export default function App() {
         </h1>
         <button className="round-btn" aria-label="選單" onClick={() => setMenu((m) => !m)}>⋯</button>
       </header>
+
+      <div className="status-strip">
+        <button
+          className={`badge ${canEdit ? 'ok' : 'lock'}`}
+          onClick={() => (!canEdit ? setUnlockDlg(true) : isOwner && setSetCodeDlg(true))}
+          title={!canEdit ? '點擊輸入編輯密碼' : isOwner ? '點擊管理編輯密碼' : '已取得編輯權限'}
+        >
+          {roleBadge}{!canEdit ? '（點此解鎖）' : ''}
+        </button>
+        <span className={`badge ${syncStatus}`}>{syncBadge}</span>
+      </div>
+
+      {isOwner && !hasEditCode && (
+        <div className="hint-bar" style={{ marginBottom: 12 }}>
+          <span>👑 你是主辦人，尚未設定「編輯密碼」（團員目前只能看、不能改）。</span>
+          <button className="btn sm pink" style={{ marginLeft: 8 }} onClick={() => setSetCodeDlg(true)}>
+            設定密碼
+          </button>
+        </div>
+      )}
+
       {menu && (
         <div className="menu-pop">
-          <button className="btn sm" onClick={() => { exportJson(state); setMenu(false); }}>⬇ 匯出 JSON</button>
-          <button className="btn sm" onClick={() => file.current?.click()}>⬆ 匯入 JSON</button>
-          <button
-            className="btn sm danger"
-            onClick={() => {
-              if (confirm('重設會清除所有修改並還原初始資料，確定？')) dispatch({ type: 'reset' });
-              setMenu(false);
-            }}
-          >
-            ↺ 重設資料
+          <div className="menu-user">
+            <b>{user?.displayName || '旅伴'}</b>
+            <small>{user?.email}</small>
+          </div>
+          {!canEdit && (
+            <button className="btn sm mint" onClick={() => { setUnlockDlg(true); setMenu(false); }}>
+              🔑 輸入編輯密碼
+            </button>
+          )}
+          {isOwner && (
+            <button className="btn sm yellow" onClick={() => { setSetCodeDlg(true); setMenu(false); }}>
+              🔐 {hasEditCode ? '更改編輯密碼' : '設定編輯密碼'}
+            </button>
+          )}
+          <button className="btn sm" onClick={() => { setHistoryDlg(true); setMenu(false); }}>
+            📜 修改紀錄（{history.length}）
+          </button>
+          <button className="btn sm" onClick={() => { exportJson(state); setMenu(false); }}>
+            ⬇ 匯出 JSON
+          </button>
+          {isOwner && (
+            <>
+              <button className="btn sm" onClick={() => file.current?.click()}>
+                ⬆ 匯入 JSON
+              </button>
+              <button
+                className="btn sm danger"
+                onClick={() => {
+                  if (confirm('重設會覆蓋雲端共用行程與你的個人願望為初始資料，確定？')) {
+                    resetTrip().catch((e) => alert(`重設失敗：${(e as Error).message}`));
+                  }
+                  setMenu(false);
+                }}
+              >
+                ↺ 重設行程
+              </button>
+            </>
+          )}
+          <button className="btn sm" onClick={() => { setMenu(false); logout(); }}>
+            🚪 登出
           </button>
         </div>
       )}
@@ -100,6 +220,32 @@ export default function App() {
           </button>
         ))}
       </nav>
+
+      {unlockDlg && <UnlockEditDialog onClose={() => setUnlockDlg(false)} />}
+      {setCodeDlg && <SetEditCodeDialog onClose={() => setSetCodeDlg(false)} />}
+      {historyDlg && <HistoryDialog onClose={() => setHistoryDlg(false)} />}
     </div>
+  );
+}
+
+export default function App() {
+  const { user, loading } = useAuth();
+
+  if (!firebaseConfigured) return <FirebaseSetupScreen />;
+  if (loading) {
+    return (
+      <div className="shell login-shell">
+        <WinCard title="BOOTING..." color="blue">
+          <p className="dot" style={{ textAlign: 'center', margin: '18px 0' }}>檢查登入狀態中…</p>
+        </WinCard>
+      </div>
+    );
+  }
+  if (!user) return <LoginScreen />;
+
+  return (
+    <StoreProvider>
+      <MainShell />
+    </StoreProvider>
   );
 }

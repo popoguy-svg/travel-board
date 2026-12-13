@@ -110,7 +110,7 @@ function ScheduleDialog({ wish, onClose }: { wish: Wish; onClose: () => void }) 
 }
 
 export default function WishPage() {
-  const { state, dispatch } = useStore();
+  const { state, dispatch, canEdit } = useStore();
   const [filter, setFilter] = useState('全部');
   const [editing, setEditing] = useState<Wish | null>(null);
   const [adding, setAdding] = useState(false);
@@ -130,6 +130,11 @@ export default function WishPage() {
           ))}
         </div>
         <button className="btn pink" onClick={() => setAdding(true)}>＋ 新增願望</button>
+        {!canEdit && (
+          <div className="hint-bar">
+            🔒 唯讀模式：願望清單為個人資料可自由管理；若要「排入共用行程」，請點右上角「⋯ → 輸入編輯密碼」。
+          </div>
+        )}
       </WinCard>
 
       {list.length === 0 && (
@@ -142,7 +147,7 @@ export default function WishPage() {
       )}
 
       {list.map((w, i) => {
-        const days = scheduledDays(state, w.id);
+        const days = scheduledDays(state.levels, w.id);
         return (
           <div key={w.id} className={`polaroid ${i % 2 ? 'tilt-r' : ''}`} style={i % 2 ? { transform: 'rotate(0.9deg)' } : undefined} data-testid="wish">
             <div className="row" style={{ marginBottom: 4 }}>
@@ -165,7 +170,14 @@ export default function WishPage() {
                 {doneLabel(w.category)}
               </label>
               <a className="btn sm sky" href={mapUrl(searchQuery(w))} target="_blank" rel="noreferrer">🗺 NAVER</a>
-              <button className="btn sm mint" onClick={() => setScheduling(w)}>▶ 排入行程</button>
+              <button
+                className="btn sm mint"
+                disabled={!canEdit}
+                title={canEdit ? '排入某天行程' : '需輸入編輯密碼才能排入行程'}
+                onClick={() => setScheduling(w)}
+              >
+                ▶ 排入行程
+              </button>
               <button className="btn sm yellow" onClick={() => setEditing(w)}>✎</button>
               <button className="btn sm danger" onClick={() => confirm(`刪除「${w.name}」？`) && dispatch({ type: 'deleteWish', id: w.id })}>🗑</button>
             </div>

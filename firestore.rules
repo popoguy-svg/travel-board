@@ -1,0 +1,60 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['popoguy@gmail.com', 'piinpyng@gmail.com'];
+    }
+
+    function hasValidEditCode(tripId) {
+      return exists(/databases/$(database)/documents/trips/$(tripId)/private/config)
+        && exists(/databases/$(database)/documents/trips/$(tripId)/editors/$(request.auth.uid))
+        && get(/databases/$(database)/documents/trips/$(tripId)/editors/$(request.auth.uid)).data.code
+          == get(/databases/$(database)/documents/trips/$(tripId)/private/config).data.editCode;
+    }
+
+    function isEditor(tripId) {
+      return isOwner() || hasValidEditCode(tripId);
+    }
+
+    match /trips/{tripId} {
+      allow read: if isSignedIn();
+      allow write: if isEditor(tripId);
+
+      match /levels/{levelId} {
+        allow read: if isSignedIn();
+        allow write: if isEditor(tripId);
+      }
+
+      match /history/{historyId} {
+        allow read: if isSignedIn();
+        allow create: if isEditor(tripId);
+        allow update, delete: if false;
+      }
+
+      match /private/config {
+        allow read: if false;
+        allow write: if isOwner();
+      }
+
+      match /editors/{uid} {
+        allow read, delete: if isSignedIn() && request.auth.uid == uid;
+        allow create, update: if isSignedIn()
+          && request.auth.uid == uid
+          && exists(/databases/$(database)/documents/trips/$(tripId)/private/config)
+          && request.resource.data.code == get(/databases/$(database)/documents/trips/$(tripId)/private/config).data.editCode
+          && request.resource.data.codeVersion == get(/databases/$(database)/documents/trips/$(tripId)/private/config).data.codeVersion;
+      }
+    }
+
+    match /users/{uid}/{document=**} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+  }
+}

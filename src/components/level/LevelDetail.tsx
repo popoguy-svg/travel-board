@@ -20,33 +20,40 @@ import TaskEditor from './TaskEditor';
 function TaskItem({
   level,
   task,
+  done,
+  canEdit,
   index,
   last,
   onEdit,
 }: {
   level: Level;
   task: Task;
+  done: boolean;
+  canEdit: boolean;
   index: number;
   last: boolean;
   onEdit: () => void;
 }) {
   const { dispatch } = useStore();
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: task.id,
+    disabled: !canEdit,
+  });
   const q = searchQuery(task);
   return (
     <div
       ref={setNodeRef}
-      className={`task ${task.done ? 'done' : ''}`}
+      className={`task ${done ? 'done' : ''}`}
       style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : 1, position: 'relative', zIndex: isDragging ? 5 : 0 }}
       data-testid="task"
     >
       <div className="row nowrap">
         <button
-          className={`check ${task.done ? 'on' : ''}`}
-          aria-label={task.done ? '取消完成' : '標記完成'}
-          onClick={() => dispatch({ type: 'toggleTask', levelId: level.id, taskId: task.id })}
+          className={`check ${done ? 'on' : ''}`}
+          aria-label={done ? '取消完成' : '標記完成'}
+          onClick={() => dispatch({ type: 'toggleTask', taskId: task.id })}
         >
-          {task.done ? '✓' : ''}
+          {done ? '✓' : ''}
         </button>
         <div className="grow">
           <div className="row" style={{ gap: 6 }}>
@@ -60,21 +67,27 @@ function TaskItem({
             </div>
           )}
         </div>
-        <span className="grip" {...attributes} {...listeners} aria-label="拖曳排序" title="拖曳排序">
-          ⋮⋮
-        </span>
+        {canEdit && (
+          <span className="grip" {...attributes} {...listeners} aria-label="拖曳排序" title="拖曳排序">
+            ⋮⋮
+          </span>
+        )}
       </div>
       <div className="actions">
         <a className="btn sm sky" href={mapUrl(q)} target="_blank" rel="noreferrer">🗺 NAVER</a>
-        <button className="btn sm" disabled={index === 0} onClick={() => dispatch({ type: 'moveTask', levelId: level.id, taskId: task.id, dir: -1 })}>▲</button>
-        <button className="btn sm" disabled={last} onClick={() => dispatch({ type: 'moveTask', levelId: level.id, taskId: task.id, dir: 1 })}>▼</button>
-        <button className="btn sm yellow" onClick={onEdit}>✎ 編輯</button>
-        <button
-          className="btn sm danger"
-          onClick={() => confirm(`刪除「${task.title}」？`) && dispatch({ type: 'deleteTask', levelId: level.id, taskId: task.id })}
-        >
-          🗑
-        </button>
+        {canEdit && (
+          <>
+            <button className="btn sm" disabled={index === 0} onClick={() => dispatch({ type: 'moveTask', levelId: level.id, taskId: task.id, dir: -1 })}>▲</button>
+            <button className="btn sm" disabled={last} onClick={() => dispatch({ type: 'moveTask', levelId: level.id, taskId: task.id, dir: 1 })}>▼</button>
+            <button className="btn sm yellow" onClick={onEdit}>✎ 編輯</button>
+            <button
+              className="btn sm danger"
+              onClick={() => confirm(`刪除「${task.title}」？`) && dispatch({ type: 'deleteTask', levelId: level.id, taskId: task.id })}
+            >
+              🗑
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -100,11 +113,11 @@ function LevelEditor({ level, onClose }: { level: Level; onClose: () => void }) 
 }
 
 export default function LevelDetail({ level }: { level: Level }) {
-  const { dispatch } = useStore();
+  const { state, dispatch, canEdit } = useStore();
   const [editing, setEditing] = useState<Task | null>(null);
   const [adding, setAdding] = useState(false);
   const [editLevel, setEditLevel] = useState(false);
-  const p = levelProgress(level);
+  const p = levelProgress(level, state.done);
   const cleared = p.total > 0 && p.done === p.total;
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -128,9 +141,16 @@ export default function LevelDetail({ level }: { level: Level }) {
         <div className="lvl">LEVEL {String(level.day).padStart(2, '0')} ・ {level.date}</div>
         <h2>{level.title}</h2>
         <p>{level.subtitle}</p>
-        <button className="btn sm yellow" style={{ position: 'absolute', right: 10, bottom: 10 }} onClick={() => setEditLevel(true)}>✎</button>
+        {canEdit && (
+          <button className="btn sm yellow" style={{ position: 'absolute', right: 10, bottom: 10 }} onClick={() => setEditLevel(true)}>✎</button>
+        )}
       </div>
-      <WinCard title="QUEST" sub="今日任務" color="blue" right={<button className="btn sm pink" onClick={() => setAdding(true)}>＋ 新增</button>}>
+      <WinCard
+        title="QUEST"
+        sub="今日任務"
+        color="blue"
+        right={canEdit ? <button className="btn sm pink" onClick={() => setAdding(true)}>＋ 新增</button> : undefined}
+      >
         <div style={{ marginBottom: 12 }}>
           <ProgressBar label={`LV.${String(level.day).padStart(2, '0')} PROGRESS`} {...p} />
         </div>
@@ -143,7 +163,16 @@ export default function LevelDetail({ level }: { level: Level }) {
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={level.tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
             {level.tasks.map((t, i) => (
-              <TaskItem key={t.id} level={level} task={t} index={i} last={i === level.tasks.length - 1} onEdit={() => setEditing(t)} />
+              <TaskItem
+                key={t.id}
+                level={level}
+                task={t}
+                done={!!state.done[t.id]}
+                canEdit={canEdit}
+                index={i}
+                last={i === level.tasks.length - 1}
+                onEdit={() => setEditing(t)}
+              />
             ))}
           </SortableContext>
         </DndContext>

@@ -1,4 +1,4 @@
-import type { AppState, Level, Task, Wish } from '../types';
+import type { AppState, Level, PersonalState, SharedState, Task, Wish } from '../types';
 
 export const DEFAULT_CATEGORIES = ['景點', '美食', '購物', '預約／體驗'];
 
@@ -9,7 +9,7 @@ const t = (
   tag: string,
   place = '',
   note = '',
-): Task => ({ id: `t${++n}`, time, title, tag, place, note, done: false });
+): Task => ({ id: `t${++n}`, time, title, tag, place, note });
 
 const levels: Level[] = [
   {
@@ -225,6 +225,17 @@ export const createSeedState = (): AppState => {
       levels,
       wishes,
       categories: DEFAULT_CATEGORIES,
+      done: {},
     }),
   );
+};
+
+export const createSeedShared = (): SharedState => {
+  const s = createSeedState();
+  return { trip: s.trip, levels: s.levels };
+};
+
+export const createSeedPersonal = (): PersonalState => {
+  const s = createSeedState();
+  return { wishes: s.wishes, categories: s.categories, done: {} };
 };

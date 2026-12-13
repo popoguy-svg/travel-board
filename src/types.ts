@@ -8,7 +8,6 @@ export interface Task {
   note: string;
   tag: Category;
   ko?: string;
-  done: boolean;
   wishId?: string;
 }
 
@@ -19,6 +18,7 @@ export interface Level {
   title: string;
   subtitle: string;
   tasks: Task[];
+  rev?: number;
 }
 
 export interface Hotel {
@@ -48,10 +48,30 @@ export interface Wish {
   ko?: string;
 }
 
-export interface AppState {
-  version: 1;
+export type DoneMap = Record<string, boolean>;
+
+export interface SharedState {
   trip: TripInfo;
   levels: Level[];
+}
+
+export interface PersonalState {
   wishes: Wish[];
   categories: Category[];
+  done: DoneMap;
+}
+
+export interface AppState extends SharedState, PersonalState {
+  version: 1;
+}
+
+export interface HistoryEntry {
+  id: string;
+  ts: number;
+  uid: string;
+  name: string;
+  summary: string;
+  target: 'trip' | 'level';
+  levelId?: string;
+  before: TripInfo | Level;
 }
