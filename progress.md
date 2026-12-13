@@ -1,10 +1,11 @@
 # Progress — 交接
 
-更新：2026-12-13　架構請看 [architecture.md](architecture.md)
+更新：2026-12-14　架構請看 [architecture.md](architecture.md)
 
 ## 目前狀態
 - `npm run build` ✅　`npm test` ✅（14/14）
 - 線上網址：https://busan-travel-arcade.web.app（Firebase 專案 `busan-travel-arcade`，Spark 免費方案）
+- GitHub Repo：https://github.com/popoguy-svg/travel-board
 - 已部署 `firestore.rules`、`firestore.indexes.json` 與 Hosting（含 Phase 3 COIN 個人記帳最新建置）
 
 ## 已完成
