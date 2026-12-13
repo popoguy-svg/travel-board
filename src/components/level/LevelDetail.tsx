@@ -14,7 +14,9 @@ import { CSS } from '@dnd-kit/utilities';
 import type { Level, Task } from '../../types';
 import { useStore } from '../../store/store';
 import { levelProgress, mapUrl, searchQuery } from '../../store/reducer';
+import { mapTaskTagToExpenseCategory } from '../../store/coin';
 import { ProgressBar, WinCard, Modal, Field } from '../ui';
+import ExpenseEditor from '../coin/ExpenseEditor';
 import TaskEditor from './TaskEditor';
 
 function TaskItem({
@@ -25,6 +27,7 @@ function TaskItem({
   index,
   last,
   onEdit,
+  onQuickCoin,
 }: {
   level: Level;
   task: Task;
@@ -33,6 +36,7 @@ function TaskItem({
   index: number;
   last: boolean;
   onEdit: () => void;
+  onQuickCoin: () => void;
 }) {
   const { dispatch } = useStore();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -75,6 +79,7 @@ function TaskItem({
       </div>
       <div className="actions">
         <a className="btn sm sky" href={mapUrl(q)} target="_blank" rel="noreferrer">🗺 NAVER</a>
+        <button className="btn sm yellow" onClick={onQuickCoin}>🪙 記帳</button>
         {canEdit && (
           <>
             <button className="btn sm" disabled={index === 0} onClick={() => dispatch({ type: 'moveTask', levelId: level.id, taskId: task.id, dir: -1 })}>▲</button>
@@ -113,10 +118,11 @@ function LevelEditor({ level, onClose }: { level: Level; onClose: () => void }) 
 }
 
 export default function LevelDetail({ level }: { level: Level }) {
-  const { state, dispatch, canEdit } = useStore();
+  const { state, dispatch, canEdit, addExpense } = useStore();
   const [editing, setEditing] = useState<Task | null>(null);
   const [adding, setAdding] = useState(false);
   const [editLevel, setEditLevel] = useState(false);
+  const [coinTask, setCoinTask] = useState<Task | null>(null);
   const p = levelProgress(level, state.done);
   const cleared = p.total > 0 && p.done === p.total;
   const sensors = useSensors(
@@ -172,6 +178,7 @@ export default function LevelDetail({ level }: { level: Level }) {
                 index={i}
                 last={i === level.tasks.length - 1}
                 onEdit={() => setEditing(t)}
+                onQuickCoin={() => setCoinTask(t)}
               />
             ))}
           </SortableContext>
@@ -200,6 +207,19 @@ export default function LevelDetail({ level }: { level: Level }) {
         />
       )}
       {editLevel && <LevelEditor level={level} onClose={() => setEditLevel(false)} />}
+      {coinTask && (
+        <ExpenseEditor
+          title="QUICK COIN"
+          initial={{
+            title: coinTask.title,
+            dayKey: level.id,
+            category: mapTaskTagToExpenseCategory(coinTask.tag),
+            taskId: coinTask.id,
+          }}
+          onClose={() => setCoinTask(null)}
+          onSave={addExpense}
+        />
+      )}
     </>
   );
 }

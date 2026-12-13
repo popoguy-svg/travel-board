@@ -3,9 +3,9 @@
 更新：2026-12-13　架構請看 [architecture.md](architecture.md)
 
 ## 目前狀態
-- `npm run build` ✅　`npm test` ✅（7/7）
+- `npm run build` ✅　`npm test` ✅（14/14）
 - 線上網址：https://busan-travel-arcade.web.app（Firebase 專案 `busan-travel-arcade`，Spark 免費方案）
-- 已部署 `firestore.rules`、`firestore.indexes.json` 與 Hosting
+- 已部署 `firestore.rules`、`firestore.indexes.json` 與 Hosting（含 Phase 3 COIN 個人記帳最新建置）
 
 ## 已完成
 **Phase 1 & 1.1**
@@ -24,17 +24,24 @@
 - **舊資料搬移**（`migrate.ts`）：主辦人首次登入把本機舊資料（或 seed）寫入雲端；每位使用者首次登入搬移本機願望與勾選至個人雲端
 - **線上實測通過**：主辦人初始化與設密碼、雙帳號唯讀/解鎖、個人勾選進度隔離、修改紀錄復原、`piinpyng@gmail.com` 主辦人權限
 
+**Phase 3：COIN 個人記帳（已部署至 Hosting，待線上實測）**
+- 串接 `users/{uid}/expenses` 與 `users/{uid}/coin/settings`（個人資料隔離，重設行程不影響記帳）
+- 雙幣別（`KRW` / `TWD`）即時換算與可調匯率（預設 `1 TWD = 43 KRW`）、可選填個人總預算血條（>80% 黃色警示、>100% 紅色超支）
+- 支援付款方式（現金 / 刷卡 / WOWPASS / T-money）與個人視角分攤/代墊追蹤（純自付 / 多人平分 / 自訂代墊＋對象＋一鍵結清）
+- `LEVEL` 任務卡新增 `🪙 記帳` 快捷入口（不受唯讀限制）；`COIN` 分頁支援多維度篩選、可折疊分類佔比與每日小計統計、UTF-8 BOM CSV 匯出
+
 ## 未驗證
 - 換密碼後舊編輯者自動失效（實務流程，規則已寫）
 - 斷網離線快取實際行為
 - 拖曳排序（Phase 1 遺留，目前只測 ▲▼）
+- COIN 個人記帳線上實測（已部署至 https://busan-travel-arcade.web.app，`npm run build` / `npm test` 已通過）
 
 ## 待辦（依建議順序）
-1. COIN（個人記帳）分頁：串接 `users/{uid}/expenses`
+1. 線上實測 COIN 個人記帳（新增/編輯、預算血條、代墊與結清、LEVEL `🪙 記帳`、CSV 匯出）
 2. READY（行李/準備清單）分頁
 3. 補齊其餘韓文搜尋詞（飯店、慶州韓服店等）
 4. 實測拖曳排序、斷網離線與換密碼失效
-5. 可考慮：程式碼分割（目前 bundle 約 1056 kB，含 Firebase SDK）、PWA 離線字體
+5. 可考慮：程式碼分割（目前 bundle 約 1076 kB，含 Firebase SDK）、PWA 離線字體
 
 ## 環境注意
 - Windows PowerShell 5.1：勿用 `Get-Content | Set-Content` 改檔（會毀掉 UTF-8）。

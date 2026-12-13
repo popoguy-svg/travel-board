@@ -1,13 +1,25 @@
 import {
   collection,
+  deleteDoc,
   doc,
   runTransaction,
   setDoc,
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import type { Category, DoneMap, HistoryEntry, Level, SharedState, TripInfo, Wish } from '../types';
+import type {
+  Category,
+  CoinSettings,
+  DoneMap,
+  Expense,
+  HistoryEntry,
+  Level,
+  SharedState,
+  TripInfo,
+  Wish,
+} from '../types';
 import { applyLevelAction, describeSharedAction, type SharedAction } from './reducer';
+import { sanitizeExpenseForFirestore } from './coin';
 import { TRIP_ID } from './migrate';
 
 export const tripDocRef = () => doc(db, 'trips', TRIP_ID);
@@ -18,6 +30,9 @@ export const configDocRef = () => doc(db, 'trips', TRIP_ID, 'private', 'config')
 export const editorDocRef = (uid: string) => doc(db, 'trips', TRIP_ID, 'editors', uid);
 export const profileDocRef = (uid: string) => doc(db, 'users', uid, 'profile', 'main');
 export const progressDocRef = (uid: string) => doc(db, 'users', uid, 'progress', 'main');
+export const expensesColRef = (uid: string) => collection(db, 'users', uid, 'expenses');
+export const expenseDocRef = (uid: string, id: string) => doc(db, 'users', uid, 'expenses', id);
+export const coinSettingsDocRef = (uid: string) => doc(db, 'users', uid, 'coin', 'settings');
 
 export interface Actor {
   uid: string;
@@ -150,6 +165,18 @@ export async function savePersonalProfile(uid: string, wishes: Wish[], categorie
 
 export async function savePersonalDone(uid: string, done: DoneMap): Promise<void> {
   await setDoc(progressDocRef(uid), { done, updatedAt: Date.now() });
+}
+
+export async function saveExpense(uid: string, expense: Expense): Promise<void> {
+  await setDoc(expenseDocRef(uid, expense.id), sanitizeExpenseForFirestore(expense));
+}
+
+export async function deleteExpenseDoc(uid: string, id: string): Promise<void> {
+  await deleteDoc(expenseDocRef(uid, id));
+}
+
+export async function saveCoinSettingsDoc(uid: string, settings: CoinSettings): Promise<void> {
+  await setDoc(coinSettingsDocRef(uid), { ...settings, updatedAt: Date.now() });
 }
 
 export async function overwriteSharedTrip(shared: SharedState, actor: Actor, label: string): Promise<void> {

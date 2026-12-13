@@ -14,6 +14,8 @@ import { useAuth } from '../auth/AuthProvider';
 import { createSeedPersonal, createSeedShared, DEFAULT_CATEGORIES } from '../data/seed';
 import type {
   AppState,
+  CoinSettings,
+  Expense,
   HistoryEntry,
   Level,
   PersonalState,
@@ -24,18 +26,25 @@ import {
   isSharedAction,
   normalizeLegacyState,
   personalReducer,
+  uid as makeUid,
   type Action,
   type PersonalAction,
 } from './reducer';
+import { DEFAULT_COIN_SETTINGS, safeRate } from './coin';
 import {
   applySharedAction,
+  coinSettingsDocRef,
+  deleteExpenseDoc,
   editorDocRef,
+  expensesColRef,
   historyColRef,
   levelsColRef,
   overwriteSharedTrip,
   profileDocRef,
   progressDocRef,
   restoreHistoryEntry,
+  saveCoinSettingsDoc,
+  saveExpense,
   savePersonalDone,
   savePersonalProfile,
   tripDocRef,
@@ -55,6 +64,8 @@ interface StoreCtx {
   hasEditCode: boolean;
   syncStatus: SyncStatus;
   history: HistoryEntry[];
+  expenses: Expense[];
+  coinSettings: CoinSettings;
   error: string | null;
   dispatch: (a: Action) => void;
   unlockEdit: (code: string) => Promise<{ ok: boolean; reason?: string }>;
@@ -62,6 +73,12 @@ interface StoreCtx {
   undoHistory: (entry: HistoryEntry) => Promise<void>;
   importData: (data: AppState) => Promise<void>;
   resetTrip: () => Promise<void>;
+  addExpense: (draft: Omit<Expense, 'id' | 'createdAt'>) => Promise<void>;
+  updateExpense: (id: string, patch: Partial<Expense>) => Promise<void>;
+  deleteExpense: (id: string) => Promise<void>;
+  toggleExpenseSettled: (id: string) => Promise<void>;
+  updateCoinSettings: (patch: Partial<CoinSettings>) => Promise<void>;
+  addExpenseCategory: (name: string) => Promise<void>;
 }
 
 const Ctx = createContext<StoreCtx | null>(null);
@@ -89,6 +106,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [codeVersion, setCodeVersion] = useState(0);
   const [editorCodeVersion, setEditorCodeVersion] = useState<number | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [coinSettings, setCoinSettings] = useState<CoinSettings>(DEFAULT_COIN_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [tripMissing, setTripMissing] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(
@@ -100,6 +119,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   personalRef.current = personal;
   const levelsRef = useRef(levels);
   levelsRef.current = levels;
+  const expensesRef = useRef(expenses);
+  expensesRef.current = expenses;
+  const coinSettingsRef = useRef(coinSettings);
+  coinSettingsRef.current = coinSettings;
 
   const isOwner = !!(
     user?.email &&
@@ -240,6 +263,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             (snap) => {
               setHistory(snap.docs.map((d) => ({ ...(d.data() as Omit<HistoryEntry, 'id'>), id: d.id })));
             },
+          ),
+        );
+
+        unsubs.push(
+          onSnapshot(
+            query(expensesColRef(user.uid), orderBy('createdAt', 'desc')),
+            (snap) => {
+              setExpenses(snap.docs.map((d) => ({ ...(d.data() as Omit<Expense, 'id'>), id: d.id })));
+            },
+            (e) => setError(e.message),
+          ),
+        );
+
+        unsubs.push(
+          onSnapshot(
+            coinSettingsDocRef(user.uid),
+            (snap) => {
+              if (snap.exists()) {
+                const d = snap.data();
+                setCoinSettings({
+                  krwPerTwd: typeof d.krwPerTwd === 'number' ? safeRate(d.krwPerTwd) : DEFAULT_COIN_SETTINGS.krwPerTwd,
+                  budgetTwd: typeof d.budgetTwd === 'number' && d.budgetTwd > 0 ? d.budgetTwd : null,
+                  categories:
+                    Array.isArray(d.categories) && d.categories.length > 0
+                      ? d.categories
+                      : DEFAULT_COIN_SETTINGS.categories,
+                });
+              } else {
+                setCoinSettings(DEFAULT_COIN_SETTINGS);
+              }
+            },
+            (e) => setError(e.message),
           ),
         );
       } catch (e) {
@@ -395,6 +450,79 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ]);
   }, [user, isOwner, actor]);
 
+  const addExpense = useCallback(
+    async (draft: Omit<Expense, 'id' | 'createdAt'>) => {
+      if (!user) return;
+      const item: Expense = { ...draft, id: makeUid('e'), createdAt: Date.now() };
+      setSyncStatus(navigator.onLine ? 'syncing' : 'offline');
+      await saveExpense(user.uid, item);
+      if (navigator.onLine) setSyncStatus('synced');
+    },
+    [user],
+  );
+
+  const updateExpense = useCallback(
+    async (id: string, patch: Partial<Expense>) => {
+      if (!user) return;
+      const prev = expensesRef.current.find((x) => x.id === id);
+      if (!prev) return;
+      const next: Expense = { ...prev, ...patch, id: prev.id, createdAt: prev.createdAt };
+      setSyncStatus(navigator.onLine ? 'syncing' : 'offline');
+      await saveExpense(user.uid, next);
+      if (navigator.onLine) setSyncStatus('synced');
+    },
+    [user],
+  );
+
+  const deleteExpense = useCallback(
+    async (id: string) => {
+      if (!user) return;
+      setSyncStatus(navigator.onLine ? 'syncing' : 'offline');
+      await deleteExpenseDoc(user.uid, id);
+      if (navigator.onLine) setSyncStatus('synced');
+    },
+    [user],
+  );
+
+  const toggleExpenseSettled = useCallback(
+    async (id: string) => {
+      if (!user) return;
+      const prev = expensesRef.current.find((x) => x.id === id);
+      if (!prev) return;
+      await updateExpense(id, { settled: !prev.settled });
+    },
+    [user, updateExpense],
+  );
+
+  const updateCoinSettings = useCallback(
+    async (patch: Partial<CoinSettings>) => {
+      if (!user) return;
+      const cur = coinSettingsRef.current;
+      const next: CoinSettings = {
+        krwPerTwd: patch.krwPerTwd !== undefined ? safeRate(patch.krwPerTwd) : cur.krwPerTwd,
+        budgetTwd: patch.budgetTwd !== undefined ? patch.budgetTwd : cur.budgetTwd,
+        categories: patch.categories ?? cur.categories,
+      };
+      coinSettingsRef.current = next;
+      setCoinSettings(next);
+      setSyncStatus(navigator.onLine ? 'syncing' : 'offline');
+      await saveCoinSettingsDoc(user.uid, next);
+      if (navigator.onLine) setSyncStatus('synced');
+    },
+    [user],
+  );
+
+  const addExpenseCategory = useCallback(
+    async (name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const cur = coinSettingsRef.current;
+      if (cur.categories.includes(trimmed)) return;
+      await updateCoinSettings({ categories: [...cur.categories, trimmed] });
+    },
+    [updateCoinSettings],
+  );
+
   const state: AppState = useMemo(
     () => ({
       version: 1,
@@ -418,6 +546,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         hasEditCode,
         syncStatus,
         history,
+        expenses,
+        coinSettings,
         error,
         dispatch,
         unlockEdit,
@@ -425,6 +555,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         undoHistory,
         importData,
         resetTrip,
+        addExpense,
+        updateExpense,
+        deleteExpense,
+        toggleExpenseSettled,
+        updateCoinSettings,
+        addExpenseCategory,
       }}
     >
       {children}

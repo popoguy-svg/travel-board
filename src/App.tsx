@@ -6,17 +6,18 @@ import { isValidState } from './store/reducer';
 import ScrollTopButton from './components/ScrollTopButton';
 import LevelPage from './components/level/LevelPage';
 import WishPage from './components/wish/WishPage';
+import CoinPage from './components/coin/CoinPage';
 import LoginScreen, { FirebaseSetupScreen } from './components/LoginScreen';
 import { SetEditCodeDialog, UnlockEditDialog } from './components/EditCodeDialog';
 import HistoryDialog from './components/HistoryDialog';
 import { WinCard } from './components/ui';
 
-type Tab = 'level' | 'wish';
+type Tab = 'level' | 'wish' | 'coin';
 
-const TABS: { id: Tab | 'coin' | 'ready'; en: string; zh: string; icon: string; color: string; soon?: boolean }[] = [
+const TABS: { id: Tab | 'ready'; en: string; zh: string; icon: string; color: string; soon?: boolean }[] = [
   { id: 'level', en: 'LEVEL', zh: '行程', icon: '🗺', color: 'var(--sky)' },
   { id: 'wish', en: 'WISH', zh: '願望', icon: '💖', color: 'var(--pink)' },
-  { id: 'coin', en: 'COIN', zh: '金幣', icon: '🪙', color: 'var(--cream-deep)', soon: true },
+  { id: 'coin', en: 'COIN', zh: '金幣', icon: '🪙', color: 'var(--cream-deep)' },
   { id: 'ready', en: 'READY', zh: '準備', icon: '✔', color: 'var(--purple)', soon: true },
 ];
 
@@ -43,7 +44,7 @@ function MainShell() {
   const [historyDlg, setHistoryDlg] = useState(false);
 
   const file = useRef<HTMLInputElement>(null);
-  const scrollPos = useRef<Record<Tab, number>>({ level: 0, wish: 0 });
+  const scrollPos = useRef<Record<Tab, number>>({ level: 0, wish: 0, coin: 0 });
 
   const switchTab = (next: Tab) => {
     if (next === tab) return;
@@ -123,7 +124,13 @@ function MainShell() {
           BUSAN × GYEONGJU
           <br />
           TRAVEL ARCADE
-          <small>{tab === 'level' ? 'PRESS START · 行程關卡' : 'WISHLIST · 願望清單'}</small>
+          <small>
+            {tab === 'level'
+              ? 'PRESS START · 行程關卡'
+              : tab === 'wish'
+                ? 'WISHLIST · 願望清單'
+                : 'COIN LOG · 個人記帳'}
+          </small>
         </h1>
         <button className="round-btn" aria-label="選單" onClick={() => setMenu((m) => !m)}>⋯</button>
       </header>
@@ -201,6 +208,9 @@ function MainShell() {
         </div>
         <div hidden={tab !== 'wish'}>
           <WishPage />
+        </div>
+        <div hidden={tab !== 'coin'}>
+          <CoinPage />
         </div>
       </main>
       <ScrollTopButton />

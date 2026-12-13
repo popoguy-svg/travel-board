@@ -75,3 +75,31 @@ export interface HistoryEntry {
   levelId?: string;
   before: TripInfo | Level;
 }
+
+export type Currency = 'KRW' | 'TWD';
+export type PaymentMethod = 'cash' | 'card' | 'wowpass' | 'tmoney';
+export type SplitMode = 'none' | 'equal' | 'custom';
+
+export interface Expense {
+  id: string;
+  title: string;
+  amount: number;
+  currency: Currency;
+  category: string;
+  dayKey: string; // 'pre' | 'lv1'..'lv5' | 'other'
+  payment: PaymentMethod;
+  note: string;
+  splitMode: SplitMode;
+  splitPeople?: number;
+  splitOwed?: number;
+  splitWith?: string;
+  settled?: boolean;
+  taskId?: string;
+  createdAt: number;
+}
+
+export interface CoinSettings {
+  krwPerTwd: number;
+  budgetTwd: number | null;
+  categories: string[];
+}
