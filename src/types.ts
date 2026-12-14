@@ -63,6 +63,7 @@ export interface PersonalState {
 
 export interface AppState extends SharedState, PersonalState {
   version: 1;
+  ready?: ReadyState;
 }
 
 export interface HistoryEntry {
@@ -102,4 +103,28 @@ export interface CoinSettings {
   krwPerTwd: number;
   budgetTwd: number | null;
   categories: string[];
+}
+
+export type ReadyKind = 'prep' | 'pack';
+export type PrepStage = 'before' | 'soon' | 'day';
+export type BagType = 'carry' | 'checked' | '';
+
+export interface ReadyItem {
+  id: string;
+  kind: ReadyKind;
+  title: string;
+  category: string;
+  done: boolean;
+  note: string;
+  createdAt: number;
+  stage?: PrepStage;
+  important?: boolean;
+  qty?: number;
+  bag?: BagType;
+}
+
+export interface ReadyState {
+  items: ReadyItem[];
+  prepCategories: string[];
+  packCategories: string[];
 }

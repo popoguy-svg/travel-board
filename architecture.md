@@ -21,18 +21,21 @@ src/
   main.tsx                 AuthProvider + App
   firebase.ts              initializeApp、Auth、Firestore（persistentLocalCache）、OWNER_EMAILS
   App.tsx                  登入閘門、外殼、頂欄與角色/同步徽章、選單、分頁切換與捲動還原
-  types.ts                 SharedState / PersonalState / AppState / HistoryEntry / Expense / CoinSettings
+  types.ts                 SharedState / PersonalState / AppState / HistoryEntry / Expense / CoinSettings / ReadyState
   styles.css               全部樣式
   auth/AuthProvider.tsx    Google 登入/登出、useAuth
   data/seed.ts             初始資料（5 天行程、23 筆願望）+ KO 韓文搜尋詞對照表
+  data/readySeed.ts        READY 12 月釜山 × 慶州冬季行前待辦與行李打包範本
   store/
     reducer.ts             sharedReducer / personalReducer / reducer、進度計算、describeSharedAction
     reducer.test.ts        單元測試（7 個）
     coin.ts                記帳換算、代墊拆帳、統計彙總與 CSV 匯出純函式
     coin.test.ts           記帳純函式單元測試（7 個）
-    migrate.ts             首次登入初始化雲端共用行程與搬移 localStorage 舊資料
-    cloud.ts               Firestore transaction（行程修改＋寫入 history、復原、密碼解鎖/設定）與個人記帳 CRUD
-    store.tsx              StoreProvider（onSnapshot 即時訂閱、權限判斷、syncStatus、expenses/coinSettings）
+    ready.ts               READY 進度計算、多維度篩選、分類分組與 Firestore 正規化純函式
+    ready.test.ts          READY 純函式單元測試（7 個）
+    migrate.ts             首次登入初始化雲端共用行程、個人資料與 READY 預設範本
+    cloud.ts               Firestore transaction（行程修改＋寫入 history、復原、密碼解鎖/設定）與個人記帳/READY CRUD
+    store.tsx              StoreProvider（onSnapshot 即時訂閱、權限判斷、syncStatus、expenses/coinSettings/ready）
   components/
     ui.tsx                 WinCard / Modal / ProgressBar / Field
     LoginScreen.tsx        街機風 Google 登入頁 + Firebase 環境變數未設定提示
@@ -42,6 +45,7 @@ src/
     level/                 LevelPage · TripInfoCard · LevelDetail(個人勾選 + 🪙快捷記帳 + 依 canEdit 切換編輯) · TaskEditor
     wish/WishPage.tsx      個人願望清單、WishEditor、ScheduleDialog（!canEdit 時停用排入）
     coin/                  CoinPage · CoinStats · ExpenseEditor（雙幣別換算、預算血條、代墊追蹤、CSV 匯出）
+    ready/                 ReadyPage · ReadyItemEditor（雙子分頁、分類折疊、快速新增、釜山冬季範本）
 ```
 
 ## Firestore 資料模型與權限
@@ -55,6 +59,7 @@ users/{uid}/profile/main        個人願望清單、自訂分類
 users/{uid}/progress/main       個人任務勾選（done: { [taskId]: true }）
 users/{uid}/expenses/{expId}    個人記帳明細（幣別、分類、付款方式、分攤代墊與結清狀態）
 users/{uid}/coin/settings       個人記帳設定（krwPerTwd 匯率、budgetTwd 總預算、自訂分類）
+users/{uid}/ready/main          個人行前待辦與行李打包清單（items、prepCategories、packCategories）
 ```
 - **主辦人**（`popoguy@gmail.com`、`piinpyng@gmail.com`）：寫死在 `firestore.rules` 的 `isOwner()`；可設/改編輯密碼、匯入/重設、直接編輯。
 - **編輯密碼**：由 Firestore Rules 在伺服器端驗證；主辦人換密碼（遞增 `codeVersion`）會使舊編輯者立即失效。

@@ -7,6 +7,7 @@ import ScrollTopButton from './components/ScrollTopButton';
 import LevelPage from './components/level/LevelPage';
 import WishPage from './components/wish/WishPage';
 import CoinPage from './components/coin/CoinPage';
+import ReadyPage from './components/ready/ReadyPage';
 import LoginScreen, { FirebaseSetupScreen } from './components/LoginScreen';
 import { SetEditCodeDialog, UnlockEditDialog } from './components/EditCodeDialog';
 import HistoryDialog from './components/HistoryDialog';
@@ -20,13 +21,13 @@ import {
   PWAUpdateBanner,
 } from './components/PWAControls';
 
-type Tab = 'level' | 'wish' | 'coin';
+type Tab = 'level' | 'wish' | 'coin' | 'ready';
 
-const TABS: { id: Tab | 'ready'; en: string; zh: string; icon: string; color: string; soon?: boolean }[] = [
+const TABS: { id: Tab; en: string; zh: string; icon: string; color: string; soon?: boolean }[] = [
   { id: 'level', en: 'LEVEL', zh: '行程', icon: '🗺', color: 'var(--sky)' },
   { id: 'wish', en: 'WISH', zh: '願望', icon: '💖', color: 'var(--pink)' },
   { id: 'coin', en: 'COIN', zh: '金幣', icon: '🪙', color: 'var(--cream-deep)' },
-  { id: 'ready', en: 'READY', zh: '準備', icon: '✔', color: 'var(--purple)', soon: true },
+  { id: 'ready', en: 'READY', zh: '準備', icon: '✔', color: 'var(--purple)' },
 ];
 
 function MainShell() {
@@ -40,6 +41,7 @@ function MainShell() {
     hasEditCode,
     syncStatus,
     history,
+    ready,
     error,
     importData,
     resetTrip,
@@ -52,7 +54,7 @@ function MainShell() {
   const [historyDlg, setHistoryDlg] = useState(false);
 
   const file = useRef<HTMLInputElement>(null);
-  const scrollPos = useRef<Record<Tab, number>>({ level: 0, wish: 0, coin: 0 });
+  const scrollPos = useRef<Record<Tab, number>>({ level: 0, wish: 0, coin: 0, ready: 0 });
 
   const switchTab = (next: Tab) => {
     if (next === tab) return;
@@ -137,7 +139,9 @@ function MainShell() {
               ? 'PRESS START · 行程關卡'
               : tab === 'wish'
                 ? 'WISHLIST · 願望清單'
-                : 'COIN LOG · 個人記帳'}
+                : tab === 'coin'
+                  ? 'COIN LOG · 個人記帳'
+                  : 'PRE-FLIGHT · 行前與行李'}
           </small>
         </h1>
         <button className="round-btn" aria-label="選單" onClick={() => setMenu((m) => !m)}>⋯</button>
@@ -186,7 +190,7 @@ function MainShell() {
           <button className="btn sm" onClick={() => { setHistoryDlg(true); setMenu(false); }}>
             📜 修改紀錄（{history.length}）
           </button>
-          <button className="btn sm" onClick={() => { exportJson(state); setMenu(false); }}>
+          <button className="btn sm" onClick={() => { exportJson(state, ready); setMenu(false); }}>
             ⬇ 匯出 JSON
           </button>
           {isOwner && (
@@ -223,6 +227,9 @@ function MainShell() {
         </div>
         <div hidden={tab !== 'coin'}>
           <CoinPage />
+        </div>
+        <div hidden={tab !== 'ready'}>
+          <ReadyPage />
         </div>
       </main>
       <ScrollTopButton />
