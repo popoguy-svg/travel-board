@@ -11,6 +11,14 @@ import LoginScreen, { FirebaseSetupScreen } from './components/LoginScreen';
 import { SetEditCodeDialog, UnlockEditDialog } from './components/EditCodeDialog';
 import HistoryDialog from './components/HistoryDialog';
 import { WinCard } from './components/ui';
+import { PWAProvider } from './pwa/PWAContext';
+import {
+  IOSInstallModal,
+  OfflineIndicator,
+  PWAInstallBanner,
+  PWAInstallButton,
+  PWAUpdateBanner,
+} from './components/PWAControls';
 
 type Tab = 'level' | 'wish' | 'coin';
 
@@ -146,6 +154,9 @@ function MainShell() {
         <span className={`badge ${syncStatus}`}>{syncBadge}</span>
       </div>
 
+      <PWAUpdateBanner />
+      <PWAInstallBanner />
+
       {isOwner && !hasEditCode && (
         <div className="hint-bar" style={{ marginBottom: 12 }}>
           <span>👑 你是主辦人，尚未設定「編輯密碼」（團員目前只能看、不能改）。</span>
@@ -161,6 +172,7 @@ function MainShell() {
             <b>{user?.displayName || '旅伴'}</b>
             <small>{user?.email}</small>
           </div>
+          <PWAInstallButton className="btn sm sky" onClickAfter={() => setMenu(false)} />
           {!canEdit && (
             <button className="btn sm mint" onClick={() => { setUnlockDlg(true); setMenu(false); }}>
               🔑 輸入編輯密碼
@@ -238,7 +250,7 @@ function MainShell() {
   );
 }
 
-export default function App() {
+function AppContent() {
   const { user, loading } = useAuth();
 
   if (!firebaseConfigured) return <FirebaseSetupScreen />;
@@ -257,5 +269,15 @@ export default function App() {
     <StoreProvider>
       <MainShell />
     </StoreProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <PWAProvider>
+      <AppContent />
+      <OfflineIndicator />
+      <IOSInstallModal />
+    </PWAProvider>
   );
 }
