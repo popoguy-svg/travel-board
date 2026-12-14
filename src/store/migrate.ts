@@ -1,8 +1,10 @@
-import { doc, getDoc, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { KO, createSeedPersonal, createSeedShared } from '../data/seed';
+import { createSeedReady } from '../data/readySeed';
 import type { AppState, PersonalState, SharedState } from '../types';
 import { isValidState, normalizeLegacyState } from './reducer';
+import { sanitizeReadyForFirestore } from './ready';
 
 export const LOCAL_KEY = 'busan-arcade-v1';
 export const TRIP_ID = 'main';
@@ -67,4 +69,14 @@ export async function ensurePersonalInitialized(uid: string): Promise<void> {
     updatedAt: Date.now(),
   });
   await batch.commit();
+}
+
+export async function ensureReadyInitialized(uid: string): Promise<void> {
+  const readyRef = doc(db, 'users', uid, 'ready', 'main');
+  const snap = await getDoc(readyRef);
+  if (snap.exists()) return;
+  await setDoc(readyRef, {
+    ...sanitizeReadyForFirestore(createSeedReady()),
+    updatedAt: Date.now(),
+  });
 }

@@ -10,7 +10,7 @@ export function WinCard({
 }: {
   title: string;
   sub?: string;
-  color?: '' | 'blue' | 'pink';
+  color?: '' | 'blue' | 'pink' | 'purple';
   right?: ReactNode;
   tilt?: '' | 'tilt-l' | 'tilt-r';
   children: ReactNode;

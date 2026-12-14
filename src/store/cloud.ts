@@ -14,12 +14,14 @@ import type {
   Expense,
   HistoryEntry,
   Level,
+  ReadyState,
   SharedState,
   TripInfo,
   Wish,
 } from '../types';
 import { applyLevelAction, describeSharedAction, type SharedAction } from './reducer';
 import { sanitizeExpenseForFirestore } from './coin';
+import { sanitizeReadyForFirestore } from './ready';
 import { TRIP_ID } from './migrate';
 
 export const tripDocRef = () => doc(db, 'trips', TRIP_ID);
@@ -33,6 +35,7 @@ export const progressDocRef = (uid: string) => doc(db, 'users', uid, 'progress',
 export const expensesColRef = (uid: string) => collection(db, 'users', uid, 'expenses');
 export const expenseDocRef = (uid: string, id: string) => doc(db, 'users', uid, 'expenses', id);
 export const coinSettingsDocRef = (uid: string) => doc(db, 'users', uid, 'coin', 'settings');
+export const readyDocRef = (uid: string) => doc(db, 'users', uid, 'ready', 'main');
 
 export interface Actor {
   uid: string;
@@ -177,6 +180,13 @@ export async function deleteExpenseDoc(uid: string, id: string): Promise<void> {
 
 export async function saveCoinSettingsDoc(uid: string, settings: CoinSettings): Promise<void> {
   await setDoc(coinSettingsDocRef(uid), { ...settings, updatedAt: Date.now() });
+}
+
+export async function saveReadyState(uid: string, ready: ReadyState): Promise<void> {
+  await setDoc(readyDocRef(uid), {
+    ...sanitizeReadyForFirestore(ready),
+    updatedAt: Date.now(),
+  });
 }
 
 export async function overwriteSharedTrip(shared: SharedState, actor: Actor, label: string): Promise<void> {

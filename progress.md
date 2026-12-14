@@ -3,10 +3,10 @@
 更新：2026-12-14　架構請看 [architecture.md](architecture.md)
 
 ## 目前狀態
-- `npm run build` ✅　`npm test` ✅（14/14）
+- `npm run build` ✅　`npm test` ✅（21/21）
 - 線上網址：https://busan-travel-arcade.web.app（Firebase 專案 `busan-travel-arcade`，Spark 免費方案）
 - GitHub Repo：https://github.com/popoguy-svg/travel-board
-- 已部署 `firestore.rules`、`firestore.indexes.json` 與 Hosting（含 Phase 3 COIN 個人記帳最新建置）
+- 已完成 PWA 離線支援與 Phase 4 READY 準備清單開發（待建置部署至 Hosting）
 
 ## 已完成
 **Phase 1 & 1.1**
@@ -31,6 +31,12 @@
 - 支援付款方式（現金 / 刷卡 / WOWPASS / T-money）與個人視角分攤/代墊追蹤（純自付 / 多人平分 / 自訂代墊＋對象＋一鍵結清）
 - `LEVEL` 任務卡新增 `🪙 記帳` 快捷入口（不受唯讀限制）；`COIN` 分頁支援多維度篩選、可折疊分類佔比與每日小計統計、UTF-8 BOM CSV 匯出
 
+**Phase 4：READY 個人行前待辦與行李打包清單（已完成實作，待部署實測）**
+- 串接 `users/{uid}/ready/main`（個人資料隔離，不受唯讀限制與 `resetTrip` 影響，沿用 `users/{uid}/{document=**}` 規則）
+- 首次自動預載 12 月釜山 × 慶州 5 天冬季範本（行前待辦 12 項、行李打包 24 項），支援重設預設清單與清空本區勾選
+- 雙子分頁「行前待辦（時程階段＋必做 ★）」與「行李打包（數量＋隨身 🎒／託運 🧳）」，各自具備總覽/分頁進度條、分類折疊、多維度篩選、單行快速新增與 Modal 詳細編輯（含自訂分類）
+- `exportJson` / `importData` 同步支援 `ready` 欄位（匯入舊版無 `ready` JSON 時保留現有清單）
+
 ## 未驗證
 - 換密碼後舊編輯者自動失效（實務流程，規則已寫）
 - 斷網離線快取實際行為
@@ -38,11 +44,10 @@
 - COIN 個人記帳線上實測（已部署至 https://busan-travel-arcade.web.app，`npm run build` / `npm test` 已通過）
 
 ## 待辦（依建議順序）
-1. 線上實測 COIN 個人記帳（新增/編輯、預算血條、代墊與結清、LEVEL `🪙 記帳`、CSV 匯出）
-2. READY（行李/準備清單）分頁
-3. 補齊其餘韓文搜尋詞（飯店、慶州韓服店等）
-4. 實測拖曳排序、斷網離線與換密碼失效
-5. 可考慮：程式碼分割（目前 bundle 約 1076 kB，含 Firebase SDK）、PWA 離線字體
+1. 部署並線上實測 COIN 個人記帳與 READY 準備清單
+2. 補齊其餘韓文搜尋詞（飯店、慶州韓服店等）
+3. 實測拖曳排序、斷網離線與換密碼失效
+4. 可考慮：程式碼分割（目前 bundle 約 1076 kB，含 Firebase SDK）、PWA 離線字體
 
 ## 環境注意
 - Windows PowerShell 5.1：勿用 `Get-Content | Set-Content` 改檔（會毀掉 UTF-8）。

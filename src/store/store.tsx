@@ -19,6 +19,9 @@ import type {
   HistoryEntry,
   Level,
   PersonalState,
+  ReadyItem,
+  ReadyKind,
+  ReadyState,
   SharedState,
   TripInfo,
 } from '../types';
@@ -31,6 +34,8 @@ import {
   type PersonalAction,
 } from './reducer';
 import { DEFAULT_COIN_SETTINGS, safeRate } from './coin';
+import { createSeedReady } from '../data/readySeed';
+import { EMPTY_READY_STATE, normalizeReadyState, sanitizeReadyForFirestore } from './ready';
 import {
   applySharedAction,
   coinSettingsDocRef,
@@ -42,16 +47,23 @@ import {
   overwriteSharedTrip,
   profileDocRef,
   progressDocRef,
+  readyDocRef,
   restoreHistoryEntry,
   saveCoinSettingsDoc,
   saveExpense,
   savePersonalDone,
   savePersonalProfile,
+  saveReadyState,
   tripDocRef,
   unlockEditCode,
   updateEditCode,
 } from './cloud';
-import { ensurePersonalInitialized, ensureTripInitialized, fillKo } from './migrate';
+import {
+  ensurePersonalInitialized,
+  ensureReadyInitialized,
+  ensureTripInitialized,
+  fillKo,
+} from './migrate';
 
 export type SyncStatus = 'synced' | 'syncing' | 'offline';
 
@@ -66,6 +78,7 @@ interface StoreCtx {
   history: HistoryEntry[];
   expenses: Expense[];
   coinSettings: CoinSettings;
+  ready: ReadyState;
   error: string | null;
   dispatch: (a: Action) => void;
   unlockEdit: (code: string) => Promise<{ ok: boolean; reason?: string }>;
@@ -79,6 +92,13 @@ interface StoreCtx {
   toggleExpenseSettled: (id: string) => Promise<void>;
   updateCoinSettings: (patch: Partial<CoinSettings>) => Promise<void>;
   addExpenseCategory: (name: string) => Promise<void>;
+  toggleReadyItem: (id: string) => Promise<void>;
+  addReadyItem: (draft: Omit<ReadyItem, 'id' | 'createdAt'>) => Promise<void>;
+  updateReadyItem: (id: string, patch: Partial<ReadyItem>) => Promise<void>;
+  deleteReadyItem: (id: string) => Promise<void>;
+  addReadyCategory: (kind: ReadyKind, name: string) => Promise<void>;
+  clearReadyDone: (kind: ReadyKind) => Promise<void>;
+  resetReadyToSeed: () => Promise<void>;
 }
 
 const Ctx = createContext<StoreCtx | null>(null);
@@ -108,6 +128,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [coinSettings, setCoinSettings] = useState<CoinSettings>(DEFAULT_COIN_SETTINGS);
+  const [ready, setReady] = useState<ReadyState>(EMPTY_READY_STATE);
   const [loading, setLoading] = useState(true);
   const [tripMissing, setTripMissing] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(
@@ -123,6 +144,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   expensesRef.current = expenses;
   const coinSettingsRef = useRef(coinSettings);
   coinSettingsRef.current = coinSettings;
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
 
   const isOwner = !!(
     user?.email &&
@@ -155,6 +178,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const [tripStatus] = await Promise.all([
           ensureTripInitialized(isOwner),
           ensurePersonalInitialized(user.uid),
+          ensureReadyInitialized(user.uid),
         ]);
         if (!alive) return;
         if (tripStatus === 'missing') setTripMissing(true);
@@ -297,6 +321,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             (e) => setError(e.message),
           ),
         );
+
+        unsubs.push(
+          onSnapshot(
+            readyDocRef(user.uid),
+            (snap) => {
+              if (snap.exists()) {
+                const parsed = normalizeReadyState(snap.data());
+                if (parsed) setReady(parsed);
+              }
+            },
+            (e) => setError(e.message),
+          ),
+        );
       } catch (e) {
         if (alive) {
           setError((e as Error).message);
@@ -433,6 +470,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         savePersonalProfile(user.uid, nextPersonal.wishes, nextPersonal.categories),
         savePersonalDone(user.uid, nextPersonal.done),
       ]);
+      if (raw.ready) {
+        const parsedReady = normalizeReadyState(raw.ready);
+        if (parsedReady) {
+          const cleanReady = sanitizeReadyForFirestore(parsedReady);
+          readyRef.current = cleanReady;
+          setReady(cleanReady);
+          await saveReadyState(user.uid, cleanReady);
+        }
+      }
     },
     [user, isOwner, actor],
   );
@@ -523,6 +569,129 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [updateCoinSettings],
   );
 
+  const persistReady = useCallback(
+    async (next: ReadyState) => {
+      if (!user) return;
+      const clean = sanitizeReadyForFirestore(next);
+      readyRef.current = clean;
+      setReady(clean);
+      setSyncStatus(navigator.onLine ? 'syncing' : 'offline');
+      await saveReadyState(user.uid, clean);
+      if (navigator.onLine) setSyncStatus('synced');
+    },
+    [user],
+  );
+
+  const toggleReadyItem = useCallback(
+    async (id: string) => {
+      const cur = readyRef.current;
+      const next: ReadyState = {
+        ...cur,
+        items: cur.items.map((item) => (item.id === id ? { ...item, done: !item.done } : item)),
+      };
+      await persistReady(next);
+    },
+    [persistReady],
+  );
+
+  const addReadyItem = useCallback(
+    async (draft: Omit<ReadyItem, 'id' | 'createdAt'>) => {
+      const title = draft.title.trim();
+      if (!title) return;
+      const cur = readyRef.current;
+      const cat = draft.category.trim() || (draft.kind === 'prep' ? cur.prepCategories[0] : cur.packCategories[0]) || '其他';
+      const item: ReadyItem = {
+        ...draft,
+        title,
+        category: cat,
+        id: makeUid(draft.kind === 'prep' ? 'rp' : 'rk'),
+        createdAt: Date.now(),
+      };
+      const prepCategories =
+        draft.kind === 'prep' && !cur.prepCategories.includes(cat)
+          ? [...cur.prepCategories, cat]
+          : cur.prepCategories;
+      const packCategories =
+        draft.kind === 'pack' && !cur.packCategories.includes(cat)
+          ? [...cur.packCategories, cat]
+          : cur.packCategories;
+      await persistReady({
+        items: [item, ...cur.items],
+        prepCategories,
+        packCategories,
+      });
+    },
+    [persistReady],
+  );
+
+  const updateReadyItem = useCallback(
+    async (id: string, patch: Partial<ReadyItem>) => {
+      const cur = readyRef.current;
+      let targetKind: ReadyKind | null = null;
+      let targetCat = '';
+      const items = cur.items.map((item) => {
+        if (item.id !== id) return item;
+        const merged = { ...item, ...patch, id: item.id, createdAt: item.createdAt };
+        targetKind = merged.kind;
+        targetCat = merged.category.trim();
+        return { ...merged, title: merged.title.trim() || item.title, category: targetCat || item.category };
+      });
+      if (!targetKind) return;
+      const prepCategories =
+        targetKind === 'prep' && targetCat && !cur.prepCategories.includes(targetCat)
+          ? [...cur.prepCategories, targetCat]
+          : cur.prepCategories;
+      const packCategories =
+        targetKind === 'pack' && targetCat && !cur.packCategories.includes(targetCat)
+          ? [...cur.packCategories, targetCat]
+          : cur.packCategories;
+      await persistReady({ items, prepCategories, packCategories });
+    },
+    [persistReady],
+  );
+
+  const deleteReadyItem = useCallback(
+    async (id: string) => {
+      const cur = readyRef.current;
+      await persistReady({
+        ...cur,
+        items: cur.items.filter((item) => item.id !== id),
+      });
+    },
+    [persistReady],
+  );
+
+  const addReadyCategory = useCallback(
+    async (kind: ReadyKind, name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const cur = readyRef.current;
+      if (kind === 'prep') {
+        if (cur.prepCategories.includes(trimmed)) return;
+        await persistReady({ ...cur, prepCategories: [...cur.prepCategories, trimmed] });
+      } else {
+        if (cur.packCategories.includes(trimmed)) return;
+        await persistReady({ ...cur, packCategories: [...cur.packCategories, trimmed] });
+      }
+    },
+    [persistReady],
+  );
+
+  const clearReadyDone = useCallback(
+    async (kind: ReadyKind) => {
+      const cur = readyRef.current;
+      await persistReady({
+        ...cur,
+        items: cur.items.map((item) => (item.kind === kind ? { ...item, done: false } : item)),
+      });
+    },
+    [persistReady],
+  );
+
+  const resetReadyToSeed = useCallback(async () => {
+    await persistReady(createSeedReady());
+  }, [persistReady]);
+
   const state: AppState = useMemo(
     () => ({
       version: 1,
@@ -548,6 +717,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         history,
         expenses,
         coinSettings,
+        ready,
         error,
         dispatch,
         unlockEdit,
@@ -561,6 +731,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         toggleExpenseSettled,
         updateCoinSettings,
         addExpenseCategory,
+        toggleReadyItem,
+        addReadyItem,
+        updateReadyItem,
+        deleteReadyItem,
+        addReadyCategory,
+        clearReadyDone,
+        resetReadyToSeed,
       }}
     >
       {children}
@@ -574,8 +751,9 @@ export const useStore = () => {
   return c;
 };
 
-export const exportJson = (state: AppState) => {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+export const exportJson = (state: AppState, ready?: ReadyState) => {
+  const payload: AppState = ready ? { ...state, ready } : state;
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `busan-arcade-${new Date().toISOString().slice(0, 10)}.json`;
