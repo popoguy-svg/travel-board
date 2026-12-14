@@ -6,7 +6,7 @@
 - `npm run build` ✅　`npm test` ✅（21/21）
 - 線上網址：https://busan-travel-arcade.web.app（Firebase 專案 `busan-travel-arcade`，Spark 免費方案）
 - GitHub Repo：https://github.com/popoguy-svg/travel-board
-- 已完成 PWA 離線支援與 Phase 4 READY 準備清單開發（待建置部署至 Hosting）
+- PWA、GitHub Actions CI/CD 與 Phase 4 READY 已合併至 `main`（經手機 PR Preview 實測通過），推送 `main` 即自動建置並部署至正式 Hosting
 
 ## 已完成
 **Phase 1 & 1.1**
@@ -31,7 +31,11 @@
 - 支援付款方式（現金 / 刷卡 / WOWPASS / T-money）與個人視角分攤/代墊追蹤（純自付 / 多人平分 / 自訂代墊＋對象＋一鍵結清）
 - `LEVEL` 任務卡新增 `🪙 記帳` 快捷入口（不受唯讀限制）；`COIN` 分頁支援多維度篩選、可折疊分類佔比與每日小計統計、UTF-8 BOM CSV 匯出
 
-**Phase 4：READY 個人行前待辦與行李打包清單（已完成實作，待部署實測）**
+**PWA 與 CI/CD（已合併至 main）**
+- `vite-plugin-pwa` 離線快取與 Service Worker（`PWAContext`、`PWAControls`：安裝提示橫幅、iOS 安裝教學視窗、版本更新提示、離線指示 pill）
+- GitHub Actions 自動化（`firebase-hosting-pull-request.yml`：PR 自動跑測試並建立 7 天預覽網址；`firebase-hosting-merge.yml`：合併至 `main` 自動部署正式站）
+
+**Phase 4：READY 個人行前待辦與行李打包清單（已於手機 PR Preview 實測通過並合併至 main）**
 - 串接 `users/{uid}/ready/main`（個人資料隔離，不受唯讀限制與 `resetTrip` 影響，沿用 `users/{uid}/{document=**}` 規則）
 - 首次自動預載 12 月釜山 × 慶州 5 天冬季範本（行前待辦 12 項、行李打包 24 項），支援重設預設清單與清空本區勾選
 - 雙子分頁「行前待辦（時程階段＋必做 ★）」與「行李打包（數量＋隨身 🎒／託運 🧳）」，各自具備總覽/分頁進度條、分類折疊、多維度篩選、單行快速新增與 Modal 詳細編輯（含自訂分類）
@@ -44,12 +48,13 @@
 - COIN 個人記帳線上實測（已部署至 https://busan-travel-arcade.web.app，`npm run build` / `npm test` 已通過）
 
 ## 待辦（依建議順序）
-1. 部署並線上實測 COIN 個人記帳與 READY 準備清單
+1. 線上實測 COIN 個人記帳（新增/編輯、預算血條、代墊與結清、LEVEL `🪙 記帳`、CSV 匯出）
 2. 補齊其餘韓文搜尋詞（飯店、慶州韓服店等）
 3. 實測拖曳排序、斷網離線與換密碼失效
-4. 可考慮：程式碼分割（目前 bundle 約 1076 kB，含 Firebase SDK）、PWA 離線字體
+4. 可考慮：程式碼分割（目前 bundle 約 1103 kB，含 Firebase SDK）、PWA 離線字體
 
 ## 環境注意
 - Windows PowerShell 5.1：勿用 `Get-Content | Set-Content` 改檔（會毀掉 UTF-8）。
-- `npm install` 需在沙盒外執行。
-- `.env.local` 含 Firebase 設定且已 `.gitignore`；重新部署前需先 `npm run build` 再 `npx firebase deploy`。
+- `npm install` 需在沙盒外執行；`npm run dev` 預設跑在 port `3000`。
+- 推送 `main` 會自動觸發 GitHub Actions 部署正式站；開 PR 測試 Firebase Hosting Preview 時，需將預覽網域暫時加入 Firebase Auth → Authorized domains 才能使用 Google 登入。
+- `.env.local` 含 Firebase 設定且已 `.gitignore`；手動部署前需先 `npm run build` 再 `npx firebase deploy`。

@@ -5,13 +5,19 @@ Y2K 街機風旅遊 App。React + Vite 前端搭配 Firebase（Google Authentica
 ## 技術棧
 - Vite 5 + React 18 + TypeScript（`strict`）
 - Firebase Web SDK（Auth + Firestore，啟用 `persistentLocalCache` 離線快取）
+- `vite-plugin-pwa`（PWA Service Worker 離線快取、安裝／更新提示與 iOS 引導）
 - `@dnd-kit/*`（任務拖曳排序）
-- Vitest（reducer 純函式單元測試）
+- Vitest（reducer / coin / ready 純函式單元測試）
+- GitHub Actions（PR Preview Channel 與 `main` 自動部署 Firebase Hosting）
 - 字體：Google Fonts（Press Start 2P / DotGothic16 / Noto Sans TC），需連網
-- 指令：`npm run dev`（5173）、`npm run build`（`tsc -b && vite build`）、`npm test`
+- 指令：`npm run dev`（3000）、`npm run build`（`tsc -b && vite build`）、`npm test`
 
 ## 目錄
 ```
+.github/workflows/
+  firebase-hosting-pull-request.yml  PR 自動測試＋7 天 Firebase 預覽部署
+  firebase-hosting-merge.yml         合併至 main 自動部署正式站
+public/                    PWA 圖示（icon.svg、apple-touch-icon、pwa-192/512/maskable）
 index.html                 字體載入、#root
 firebase.json              Hosting (dist + SPA rewrite) & Firestore 規則設定
 .firebaserc                Firebase 預設專案 ID
@@ -24,6 +30,7 @@ src/
   types.ts                 SharedState / PersonalState / AppState / HistoryEntry / Expense / CoinSettings / ReadyState
   styles.css               全部樣式
   auth/AuthProvider.tsx    Google 登入/登出、useAuth
+  pwa/PWAContext.tsx       PWA 安裝偵測、更新提示與離線狀態 Context
   data/seed.ts             初始資料（5 天行程、23 筆願望）+ KO 韓文搜尋詞對照表
   data/readySeed.ts        READY 12 月釜山 × 慶州冬季行前待辦與行李打包範本
   store/
@@ -38,6 +45,7 @@ src/
     store.tsx              StoreProvider（onSnapshot 即時訂閱、權限判斷、syncStatus、expenses/coinSettings/ready）
   components/
     ui.tsx                 WinCard / Modal / ProgressBar / Field
+    PWAControls.tsx        PWA 安裝／更新橫幅、iOS 安裝教學 Modal 與離線狀態指示
     LoginScreen.tsx        街機風 Google 登入頁 + Firebase 環境變數未設定提示
     EditCodeDialog.tsx     輸入編輯密碼解鎖 / 主辦人設定與更改密碼對話框
     HistoryDialog.tsx      最近 30 筆共用行程修改紀錄與單鍵復原
