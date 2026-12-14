@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
+import { usePWA } from '../pwa/PWAContext';
+import { PWAInstallBanner, PWAUpdateBanner } from './PWAControls';
 import { WinCard } from './ui';
 
 export function FirebaseSetupScreen() {
@@ -26,9 +28,11 @@ VITE_FIREBASE_APP_ID=...`}
 
 export default function LoginScreen() {
   const { login } = useAuth();
+  const { isOnline } = usePWA();
   const [busy, setBusy] = useState(false);
 
   const onLogin = async () => {
+    if (!isOnline) return;
     setBusy(true);
     try {
       await login();
@@ -39,6 +43,8 @@ export default function LoginScreen() {
 
   return (
     <div className="shell login-shell">
+      <PWAUpdateBanner />
+
       <div className="hero" style={{ marginBottom: 18 }}>
         <div className="stars" />
         <div className="skyline" />
@@ -56,10 +62,22 @@ export default function LoginScreen() {
           <li>勾選屬於你自己的任務進度</li>
           <li>管理個人願望清單與未來記帳</li>
         </ul>
-        <button className="btn pink" style={{ width: '100%', padding: '12px 16px' }} disabled={busy} onClick={onLogin}>
-          {busy ? '連線中…' : '▶ 使用 Google 帳號登入'}
+        {!isOnline && (
+          <div className="pwa-offline-warn">
+            ⚠ 目前為離線狀態，首次 Google 登入需要網路連線。
+          </div>
+        )}
+        <button
+          className="btn pink"
+          style={{ width: '100%', padding: '12px 16px' }}
+          disabled={busy || !isOnline}
+          onClick={onLogin}
+        >
+          {busy ? '連線中…' : !isOnline ? '離線中（需連網登入）' : '▶ 使用 Google 帳號登入'}
         </button>
       </WinCard>
+
+      <PWAInstallBanner compact />
     </div>
   );
 }
